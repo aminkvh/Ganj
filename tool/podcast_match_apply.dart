@@ -15,6 +15,10 @@
 // through without review, "review" only the others; current.json is the list podcast_update.dart built,
 // with the title rules' matches in it. Existing matches are never changed or removed. Writes a summary for the
 // pull request; exits 0 with "applied N" on stdout (N may be 0).
+//
+// The "review" summary ends with the decisions it applied, in a hidden comment. While that pull request
+// is open, the workflow reads them back (pendingDecisions) and applies them again on top of the new main
+// with whatever came since, so an open review never holds up later episodes.
 import 'dart:convert';
 import 'dart:io';
 
@@ -44,11 +48,33 @@ String _safe(Object? s, {int max = 300}) {
   return t.length > max ? '${t.substring(0, max)}…' : t;
 }
 
+final _pending = RegExp(r'<!-- podcast-match decisions: ([A-Za-z0-9+/=]+) -->');
+
+/// The decisions a "review" summary carries, as a decisions file; none when [body] has no such comment.
+String pendingDecisions(String body) {
+  final m = _pending.firstMatch(body);
+  try {
+    final d = jsonDecode(utf8.decode(base64.decode(m![1]!)));
+    if (d is Map && d['episodes'] is List) {
+      return jsonEncode({'episodes': (d['episodes'] as List).whereType<Map<String, dynamic>>().toList()});
+    }
+  } catch (_) {}
+  return '{"episodes":[]}';
+}
+
+String _pendingComment(List<Object?> decisions) =>
+    '<!-- podcast-match decisions: ${base64.encode(utf8.encode(jsonEncode({'episodes': decisions})))} -->';
+
 Future<void> main(List<String> args) async {
+  if (args.length == 3 && args[0] == 'pending') {
+    File(args[2]).writeAsStringSync(pendingDecisions(File(args[1]).readAsStringSync()));
+    exit(0);
+  }
   if (args.length != 5 || !const ['auto', 'review'].contains(args[4])) {
     stderr.writeln(
       'Usage: dart run tool/podcast_match_apply.dart <unmatched.json> <decisions.json> <summary.md> '
-      '<current.json> auto|review',
+      '<current.json> auto|review\n'
+      '       dart run tool/podcast_match_apply.dart pending <pull request body file> <decisions.json>',
     );
     exit(2);
   }
@@ -73,6 +99,7 @@ Future<void> main(List<String> args) async {
       (catalog['podcasts'] as List).cast<Map<String, dynamic>>().firstWhere((p) => p['id'] == id);
 
   final applied = <String>[], rejected = <String>[];
+  final kept = <Object?>[]; // the decisions applied, as they were given
   var merged = 0; // by the auto run before this one
   final seen = <String>{};
   for (final raw in decisions) {
@@ -141,6 +168,7 @@ Future<void> main(List<String> args) async {
         ((map[t] ??= <dynamic>[]) as List).add(w['guid']);
       }
     }
+    kept.add(d);
     applied.add(
       '- $label → ${skip ? 'skipped' : targets.map((t) => '`$t`').join(', ')}  \n  _${_safe(d['reason'])}_${review == null ? '' : '  \n  Waits for review: $review.'}',
     );
@@ -165,6 +193,7 @@ Future<void> main(List<String> args) async {
       ...applied,
       if (rejected.isNotEmpty) ...['', '### Rejected by the check (${rejected.length})', ...rejected],
       if (!auto) ...['', '$left episode(s) are still waiting and stay in the "Podcast episodes to match" issue.'],
+      if (!auto && kept.isNotEmpty) ...['', _pendingComment(kept)],
     ].join('\n'),
   );
   stdout.writeln('applied ${applied.length}');

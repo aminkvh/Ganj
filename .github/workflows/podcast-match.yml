@@ -11,6 +11,8 @@
 # - A match is merged by itself only when the episode's own title proves it (tool/podcast_auto_rules.dart)
 #   and the podcast tests pass. Everything else waits for the maintainer in a pull request. The next
 #   podcasts-data run publishes what is merged.
+# - A review left open does not hold up later episodes: its decisions travel in the pull request's text,
+#   Claude is only shown what came since, and the pull request is rebuilt on the new main with both.
 name: podcast-match
 
 on:
@@ -51,11 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           issue=$(gh issue list -R "$REPO" --state open --search 'in:title "Podcast episodes to match"' --json number -q '.[0].number // empty')
-          pr=$(gh pr list -R "$REPO" --state open --head "$BRANCH" --json number -q '.[0].number // empty')
-          if [ -n "$pr" ]; then
-            echo "Pull request #$pr is still waiting for review; nothing new until it is merged or closed."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$issue" ] && [ "${{ github.event_name }}" != workflow_dispatch ]; then
+          if [ -z "$issue" ] && [ "${{ github.event_name }}" != workflow_dispatch ]; then
             echo "No episodes waiting."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
@@ -73,14 +71,24 @@ jobs:
       - name: List the waiting episodes from the live feeds
         id: list
         if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           dart run tool/podcast_update.dart build/podcasts
           # Kept outside the checkout, where Claude cannot change it.
           cp build/podcasts/unmatched.json "$RUNNER_TEMP/unmatched.json"
           cp build/podcasts/podcasts.json "$RUNNER_TEMP/current.json"
-          n=$(jq length "$RUNNER_TEMP/unmatched.json")
-          echo "$n episode(s) waiting."
+          # The episodes of a review still open are decided already: Claude only gets the others.
+          pr=$(gh pr list --state open --head "$BRANCH" --json number -q '.[0].number // empty')
+          : > "$RUNNER_TEMP/body.md"
+          if [ -n "$pr" ]; then gh pr view "$pr" --json body -q .body > "$RUNNER_TEMP/body.md"; fi
+          dart run tool/podcast_match_apply.dart pending "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/pending.json"
+          jq --slurpfile p "$RUNNER_TEMP/pending.json" \
+            '($p[0].episodes | map("\(.podcast) \(.guid)")) as $done | map(select("\(.podcast) \(.guid)" as $k | $done | index($k) | not))' \
+            "$RUNNER_TEMP/unmatched.json" > build/podcasts/unmatched.json
+          n=$(jq length build/podcasts/unmatched.json)
+          echo "$n episode(s) waiting; $(jq '.episodes | length' "$RUNNER_TEMP/pending.json") more decided in an open review${pr:+ (#$pr)}."
           if [ "$n" = 0 ] && [ "${{ inputs.check_login }}" = true ]; then n=check; fi
           echo "count=$n" >> "$GITHUB_OUTPUT"
           dart run tool/ganjoor_lookup.dart cat /hafez > /dev/null # compile it once
@@ -150,7 +158,9 @@ jobs:
         if: steps.gate.outputs.run == 'true' && steps.list.outputs.count != '0'
         run: |
           set -euo pipefail
-          if [ -f build/podcasts/decisions.json ]; then cp build/podcasts/decisions.json "$RUNNER_TEMP/decisions.json"; else echo '{"episodes":[]}' > "$RUNNER_TEMP/decisions.json"; fi
+          if [ -f build/podcasts/decisions.json ]; then cp build/podcasts/decisions.json "$RUNNER_TEMP/new.json"; else echo '{"episodes":[]}' > "$RUNNER_TEMP/new.json"; fi
+          # The open review's decisions first, then this run's.
+          jq -s '{episodes: (.[0].episodes + (.[1].episodes // []))}' "$RUNNER_TEMP/pending.json" "$RUNNER_TEMP/new.json" > "$RUNNER_TEMP/decisions.json"
           # Drop anything else the step above left behind, then work from the commit as checked out.
           git reset --hard HEAD
           git clean -ffdx
@@ -214,4 +224,9 @@ jobs:
           git add assets/seed/podcasts.json assets/seed/shahnameh/podcasts.json tool/podcast_skipped.json tool/poem_podcast_skipped.json
           git commit -q -m "Podcast matches proposed by Claude" -m "Checked by tool/podcast_match_apply.dart; review before merging."
           git push -f origin "$BRANCH"
-          gh pr create --base main --head "$BRANCH" --title "Podcast matches to review" --body-file "$RUNNER_TEMP/summary.md"
+          pr=$(gh pr list --state open --head "$BRANCH" --json number -q '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            gh pr create --base main --head "$BRANCH" --title "Podcast matches to review" --body-file "$RUNNER_TEMP/summary.md"
+          else
+            gh pr edit "$pr" --body-file "$RUNNER_TEMP/summary.md"
+          fi
