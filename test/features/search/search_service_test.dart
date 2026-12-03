@@ -119,4 +119,60 @@ void main() {
       expect(page.hits.first.poetId, 2);
     });
   });
+
+  group('kind of text', () {
+    // A poem of the installed poet with one line of each kind, as Ganjoor marks them by position.
+    setUp(() async {
+      await db.customStatement(
+        "INSERT INTO poems (id, cat_id, poet_id, title, full_url) VALUES (900, 24, 2, 'آمیخته', '/x')",
+      );
+      for (final (vorder, position, text) in [
+        (1, 0, 'زنجبیل بیت'),
+        (2, -1, 'زنجبیل نثر'),
+        (3, 4, 'زنجبیل نیمایی'),
+        (4, 5, 'زنجبیل حاشیه'),
+      ]) {
+        await db.customStatement(
+          'INSERT INTO verses (poem_id, vorder, position, text, couplet_index) VALUES (900, ?, ?, ?, 0)',
+          [vorder, position, text],
+        );
+        await db.customStatement('INSERT INTO verse_fts (norm, poem_id, vorder, poet_id) VALUES (?, 900, ?, 2)', [
+          text,
+          vorder,
+        ]);
+      }
+    });
+
+    Future<List<String>> found(String term, TextKind kind) async => [
+      for (final h in (await service.searchLocal(term, kind: kind)).hits) h.snippet,
+    ];
+
+    test('installed poems: only lines of the chosen kind match', () async {
+      expect(await found('زنجبیل', TextKind.all), ['زنجبیل بیت']); // the poem once, by its first matching line
+      expect(await found('زنجبیل', TextKind.verse), ['زنجبیل بیت']);
+      expect(await found('زنجبیل', TextKind.prose), ['زنجبیل نثر']);
+      expect(await found('زنجبیل', TextKind.free), ['زنجبیل نیمایی']);
+      expect(await found('نیمایی', TextKind.verse), isEmpty);
+      expect(await found('نثر', TextKind.free), isEmpty);
+      expect(await found('حاشیه', TextKind.verse), isEmpty);
+      expect(await found('ساقی', TextKind.verse), isNotEmpty);
+      expect(await found('ساقی', TextKind.free), isEmpty);
+    });
+
+    test('online: the kind is sent as t, and not at all for every kind', () async {
+      await service.searchOnline('ساقی');
+      expect(adapter.requests.last.queryParameters.containsKey('t'), isFalse);
+      await service.searchOnline('ساقی', kind: TextKind.prose);
+      expect(adapter.requests.last.queryParameters['t'], '2');
+      await service.searchOnline('ساقی', kind: TextKind.verse);
+      expect(adapter.requests.last.queryParameters['t'], '1');
+      await service.searchOnline('ساقی', kind: TextKind.free);
+      expect(adapter.requests.last.queryParameters['t'], '4');
+    });
+
+    test('the merged search and its sound-alike retry keep the kind', () async {
+      expect((await service.search('زنجبیل', kind: TextKind.prose)).hits.first.snippet, 'زنجبیل نثر');
+      expect(adapter.requests.last.queryParameters['t'], '2');
+    });
+  });
 }

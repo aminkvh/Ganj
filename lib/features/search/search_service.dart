@@ -50,6 +50,24 @@ class SearchPage {
 
 const _pageSize = 20;
 
+/// The kind of line a search looks in («گونهٔ متن» in Ganjoor's advanced search). Ganjoor sorts each
+/// line of a poem by its position: paragraphs are prose, single lines are Nimaic and free verse, the
+/// rest classical verse.
+enum TextKind {
+  all(7, null),
+  verse(1, 'NOT IN (-1, 4, 5)'),
+  prose(2, '= -1'),
+  free(4, '= 4');
+
+  const TextKind(this.mask, this._positions);
+
+  /// Ganjoor's search parameter `t`.
+  final int mask;
+
+  /// The same choice over an installed pack's verse positions (-1 paragraph, 4 single, 5 comment).
+  final String? _positions;
+}
+
 /// Local full-text search over installed packs, merged with Ganjoor's online search.
 class SearchService {
   SearchService(this._db, this._api, {this.onlineTimeout = const Duration(seconds: 6)});
@@ -81,6 +99,7 @@ class SearchService {
     Set<int> exclude = const {},
     int page = 1,
     bool soundAlike = false,
+    TextKind kind = TextKind.all,
   }) async {
     final words = tokens(term);
     if (words.isEmpty) return const SearchPage([]);
@@ -93,6 +112,8 @@ class SearchService {
       for (final vs in short) '(${vs.map((_) => "f.norm LIKE ? ESCAPE '\\'").join(' OR ')})',
       if (poetId != null) 'f.poet_id = ?',
       if (exclude.isNotEmpty) 'f.poet_id NOT IN (${exclude.map((_) => '?').join(',')})',
+      if (kind._positions case final positions?)
+        '(SELECT k.position FROM verses k WHERE k.poem_id = f.poem_id AND k.vorder = f.vorder) $positions',
     ].join(' AND ');
     final args = [
       if (q != null) Variable<String>(q),
@@ -127,8 +148,21 @@ class SearchService {
     return SearchPage(hits, total: hits.length, hasMore: rows.length > _pageSize, totalKnown: false);
   }
 
-  Future<SearchPage> searchOnline(String term, {int? poetId, Set<int> exclude = const {}, int page = 1}) async {
-    final r = await _api.searchPoems(term.trim(), poetId: poetId, exclude: exclude, page: page, pageSize: _pageSize);
+  Future<SearchPage> searchOnline(
+    String term, {
+    int? poetId,
+    Set<int> exclude = const {},
+    int page = 1,
+    TextKind kind = TextKind.all,
+  }) async {
+    final r = await _api.searchPoems(
+      term.trim(),
+      poetId: poetId,
+      exclude: exclude,
+      page: page,
+      pageSize: _pageSize,
+      textTypes: kind.mask,
+    );
     return SearchPage(
       [
         for (final p in r.poems)
@@ -150,21 +184,23 @@ class SearchService {
   /// poets whose poems are left out («حذف آثار یک شاعر از نتایج»). When nothing matches as typed,
   /// the first page tries sound-alike spellings in the installed packs ([SearchPage.soundAlike]);
   /// later pages of such a search pass [soundAlike] back. Neither sends anything more online.
+  /// [kind] keeps only poems where the words are in that kind of line.
   Future<SearchPage> search(
     String term, {
     int? poetId,
     Set<int> exclude = const {},
     int page = 1,
     bool soundAlike = false,
+    TextKind kind = TextKind.all,
   }) async {
-    if (soundAlike) return _soundAlike(term, poetId: poetId, exclude: exclude, page: page);
+    if (soundAlike) return _soundAlike(term, poetId: poetId, exclude: exclude, page: page, kind: kind);
     // Local and online run together; a slow network never holds back offline hits.
     final r = await _merge(
-      searchLocal(term, poetId: poetId, exclude: exclude, page: page),
-      searchOnline(term, poetId: poetId, exclude: exclude, page: page).timeout(onlineTimeout),
+      searchLocal(term, poetId: poetId, exclude: exclude, page: page, kind: kind),
+      searchOnline(term, poetId: poetId, exclude: exclude, page: page, kind: kind).timeout(onlineTimeout),
     );
     if (page != 1 || r.hits.isNotEmpty) return r;
-    final alike = await _soundAlike(term, poetId: poetId, exclude: exclude, offline: r.offline);
+    final alike = await _soundAlike(term, poetId: poetId, exclude: exclude, offline: r.offline, kind: kind);
     return alike.hits.isEmpty ? r : alike;
   }
 
@@ -175,8 +211,9 @@ class SearchService {
     Set<int> exclude = const {},
     int page = 1,
     bool offline = false,
+    TextKind kind = TextKind.all,
   }) async {
-    final l = await searchLocal(term, poetId: poetId, exclude: exclude, page: page, soundAlike: true);
+    final l = await searchLocal(term, poetId: poetId, exclude: exclude, page: page, soundAlike: true, kind: kind);
     return SearchPage(
       l.hits,
       total: l.total,

@@ -44,6 +44,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   /// The results match only with sound-alike letters swapped (installed poems only).
   bool _soundAlike = false;
+  TextKind _kind = TextKind.all;
 
   /// Only the newest request may update the list.
   int _request = 0;
@@ -98,7 +99,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     try {
       final r = await ref
           .read(searchServiceProvider)
-          .search(term, poetId: _poetId, exclude: exclude, page: page, soundAlike: more && _soundAlike);
+          .search(term, poetId: _poetId, exclude: exclude, page: page, soundAlike: more && _soundAlike, kind: _kind);
       if (!mounted || request != _request) return;
       final seen = {for (final h in _hits) h.poemId};
       setState(() {
@@ -200,6 +201,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             if (_term != null) _run();
                           },
                         ),
+                      ),
+                      // «گونهٔ متن»: verse, prose or free verse only. Kept for this visit to the screen.
+                      PopupMenuButton<TextKind>(
+                        key: const ValueKey('text-kind'),
+                        tooltip: context.l10n.textKind,
+                        icon: Icon(Icons.filter_list, color: _kind == TextKind.all ? c.muted : c.gold),
+                        initialValue: _kind,
+                        onSelected: (v) {
+                          setState(() => _kind = v);
+                          if (_term != null) _run();
+                        },
+                        itemBuilder: (context) => [
+                          for (final (kind, label) in [
+                            (TextKind.all, context.l10n.textKindAll),
+                            (TextKind.verse, context.l10n.textKindVerse),
+                            (TextKind.prose, context.l10n.textKindProse),
+                            (TextKind.free, context.l10n.textKindFree),
+                          ])
+                            CheckedPopupMenuItem(
+                              key: ValueKey('text-kind-${kind.name}'),
+                              value: kind,
+                              checked: kind == _kind,
+                              child: Text(label),
+                            ),
+                        ],
                       ),
                     ],
                   ),

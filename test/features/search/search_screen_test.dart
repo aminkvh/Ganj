@@ -28,6 +28,7 @@ class FakeSearch implements SearchService {
 
   /// soundAlike of each call.
   final spellings = <bool>[];
+  final kinds = <TextKind>[];
 
   @override
   Future<SearchPage> search(
@@ -36,7 +37,9 @@ class FakeSearch implements SearchService {
     Set<int> exclude = const {},
     int page = 1,
     bool soundAlike = false,
+    TextKind kind = TextKind.all,
   }) async {
+    kinds.add(kind);
     calls.add((term, poetId, page));
     spellings.add(soundAlike);
     excludes.add(exclude);
@@ -174,6 +177,24 @@ void main() {
     await pump(tester, const SearchPage([hit], total: 1, hasMore: true, offline: true, totalKnown: false));
     await submit(tester, 'ساقی');
     expect(find.text('۱+ نتیجه'), findsOneWidget);
+  });
+
+  testWidgets('kind of text: choosing prose reruns the search in prose only, and more pages keep it', (tester) async {
+    final fake = await pump(tester, const SearchPage([hit], total: 30, hasMore: true));
+    await submit(tester, 'ساقی');
+    expect(fake.kinds.last, TextKind.all);
+    await tester.tap(find.byKey(const ValueKey('text-kind')));
+    await tester.pumpAndSettle();
+    expect(find.text('شعر سنتی'), findsOneWidget);
+    expect(find.text('شعر نیمایی و آزاد'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('text-kind-prose')));
+    await tester.pumpAndSettle();
+    expect(fake.kinds.last, TextKind.prose);
+    expect(fake.calls.last, ('ساقی', null, 1));
+    await tester.tap(find.text('نتایج بیشتر'));
+    await tester.pumpAndSettle();
+    expect(fake.kinds.last, TextKind.prose);
+    expect(fake.calls.last.$3, 2);
   });
 
   testWidgets('leaving a poet out: a chip appears, the search reruns without them, the chip brings them back', (

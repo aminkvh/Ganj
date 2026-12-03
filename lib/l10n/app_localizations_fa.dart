@@ -1039,6 +1039,21 @@ class L10nFa extends L10n {
   String get excludedPoets => 'بدون:';
 
   @override
+  String get textKind => 'گونهٔ متن';
+
+  @override
+  String get textKindAll => 'همهٔ گونه‌ها';
+
+  @override
+  String get textKindVerse => 'شعر سنتی';
+
+  @override
+  String get textKindProse => 'نثر';
+
+  @override
+  String get textKindFree => 'شعر نیمایی و آزاد';
+
+  @override
   String get paperSources => 'منابع کاغذی';
 
   @override

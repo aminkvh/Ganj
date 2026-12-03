@@ -1039,6 +1039,21 @@ class L10nEn extends L10n {
   String get excludedPoets => 'Without:';
 
   @override
+  String get textKind => 'Kind of text';
+
+  @override
+  String get textKindAll => 'All kinds';
+
+  @override
+  String get textKindVerse => 'Classical verse';
+
+  @override
+  String get textKindProse => 'Prose';
+
+  @override
+  String get textKindFree => 'Nimaic and free verse';
+
+  @override
   String get paperSources => 'Manuscripts and editions';
 
   @override

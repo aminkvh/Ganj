@@ -1994,6 +1994,36 @@ abstract class L10n {
   /// **'بدون:'**
   String get excludedPoets;
 
+  /// No description provided for @textKind.
+  ///
+  /// In fa, this message translates to:
+  /// **'گونهٔ متن'**
+  String get textKind;
+
+  /// No description provided for @textKindAll.
+  ///
+  /// In fa, this message translates to:
+  /// **'همهٔ گونه‌ها'**
+  String get textKindAll;
+
+  /// No description provided for @textKindVerse.
+  ///
+  /// In fa, this message translates to:
+  /// **'شعر سنتی'**
+  String get textKindVerse;
+
+  /// No description provided for @textKindProse.
+  ///
+  /// In fa, this message translates to:
+  /// **'نثر'**
+  String get textKindProse;
+
+  /// No description provided for @textKindFree.
+  ///
+  /// In fa, this message translates to:
+  /// **'شعر نیمایی و آزاد'**
+  String get textKindFree;
+
   /// No description provided for @paperSources.
   ///
   /// In fa, this message translates to:

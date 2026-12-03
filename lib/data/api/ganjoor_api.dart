@@ -108,12 +108,15 @@ class GanjoorApi {
   Future<List<PackInfo>> packCatalog() async => parsePackCatalog(await _get(kPackCatalogUrl, const {}, _day));
 
   /// Online poem search (not cached: results and the paging header change with the index).
+  /// [textTypes] is the server's bitmask of the kinds of line searched: 1 classical verse, 2 prose,
+  /// 4 free verse; 7 is all of them.
   Future<({List<Map<String, dynamic>> poems, int total, bool hasNext})> searchPoems(
     String term, {
     int? poetId,
     Set<int> exclude = const {},
     int page = 1,
     int pageSize = 20,
+    int textTypes = 7,
   }) async {
     final r = await _pool.run(
       () => _dio.get<String>(
@@ -126,6 +129,7 @@ class GanjoorApi {
           'PageSize': '$pageSize',
           // Poets left out of the results: one `e` per poet (the server ignores `e=2,7`).
           if (exclude.isNotEmpty) 'e': [for (final id in exclude) '$id'],
+          if (textTypes != 7) 't': '$textTypes',
         },
         options: Options(listFormat: ListFormat.multi),
       ),
