@@ -18,6 +18,16 @@ void main() {
     expect(en.poetByPersian('ناشناس'), isNull);
   });
 
+  test('poets Ganjoor added after the bundled list have English names too', () {
+    expect(en.poetNickname(242), 'Taleb Amoli');
+    expect(en.poetName(243), 'Afzal al-Din Kermani');
+    expect(en.poetNickname(247), 'Emad Khorasani');
+    expect(en.poetNickname(248), 'Dowlatshah Samarqandi');
+    for (var id = 242; id <= 248; id++) {
+      expect(en.poetNickname(id), isNotNull, reason: '$id');
+    }
+  });
+
   test('genre and section names are translated, poem numbers kept', () {
     expect(en.title('غزلیات'), 'Ghazals');
     expect(en.title('رباعیات'), 'Quatrains');
