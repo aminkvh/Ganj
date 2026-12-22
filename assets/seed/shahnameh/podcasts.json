@@ -104,7 +104,8 @@
     "khaqan": [
      "shenoto-rss-1828025",
      "shenoto-rss-1830931",
-     "shenoto-rss-1834227"
+     "shenoto-rss-1834227",
+     "shenoto-rss-1838002"
     ],
     "akvan": [
      "shenoto-rss-1840669"
@@ -958,7 +959,9 @@
      "4daa499f-17ca-47c5-b581-00468c42f205",
      "c9f677d2-de49-4297-8e01-d1649ee18344",
      "a6334432-64c6-46cf-bceb-bca1391daeea",
-     "5d7bcd13-e4c4-4624-8570-39dfb96dc76b"
+     "5d7bcd13-e4c4-4624-8570-39dfb96dc76b",
+     "12869b26-bcde-4f71-b1a2-873059a3da75",
+     "2516dae7-d867-47b1-b58c-02ad4103ea7f"
     ],
     "kay-khosrow-return": [
      "eca79ab2-4653-482b-b779-f9f052a309d1",
@@ -1079,6 +1082,15 @@
      "5295588b-a3d5-48c1-8205-0f782b4845db",
      "a8b7e9b7-61dd-4ff9-b32b-8d53edea10c9",
      "13ab3cc2-39af-41d7-b34c-b4b6e51a1c35"
+    ],
+    "hamavaran": [
+     "2516dae7-d867-47b1-b58c-02ad4103ea7f",
+     "d19f4f70-8215-46e2-bd5d-6e2da0dd4818",
+     "deed1ec7-551c-4c7d-bc43-62ffd55df699"
+    ],
+    "sohrab": [
+     "7bdf0f8f-a03d-4aa6-b3c0-dfc8afdbd3e3",
+     "657ee551-6aac-447c-b8a2-485aa5dad761"
     ]
    }
   }
